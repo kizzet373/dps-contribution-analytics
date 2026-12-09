@@ -144,9 +144,16 @@ function careView(r,a,kind){
 const classNames={1:'Warrior',2:'Paladin',3:'Hunter',4:'Rogue',5:'Priest',7:'Shaman',8:'Mage',9:'Warlock',11:'Druid'};
 const roleNames={TANK:'Tank',HEALER:'Healer',DAMAGER:'Damage',MIXED:'Mixed / uncertain',NONE:'Unassigned',UNKNOWN:'Unknown'};
 function identityBadges(a){
-  const i=a.identity, assigned=i?.assignedSource==='companion';
-  return el('span',{class:'identity-badges'},el('span',{class:'identity-badge class-'+(a.classId||0),title:i?.classSource==='combat-log'?'Recorded COMBATANT_INFO class in the same archived log. Class is not specialization or role.':i?.classSource==='companion'?'Recorded by UnitClass in the companion addon.':'No recorded class available'},(classNames[a.classId]||'Class unknown')+(a.classId?' · recorded':'')),el('span',{class:'identity-badge '+(assigned?'recorded':'inferred'),title:assigned?'Assignment returned by UnitGroupRolesAssigned; not an activity estimate.':i?.inferenceReason||'No role evidence'},assigned?(roleNames[i.assignedRole]+' · recorded assignment'):((roleNames[i?.inferredRole]||'Unknown')+(i?.inferredRole&&i.inferredRole!=='UNKNOWN'?' · inferred':' role'))));
+  const i=a.identity, knownRoles=['TANK','HEALER','DAMAGER'];
+  const assigned=i?.assignedSource==='companion'&&knownRoles.includes(i?.assignedRole);
+  const role=assigned?i.assignedRole:i?.inferredRole;
+  const className=classNames[a.classId];
+  if(!className&&!knownRoles.includes(role))return null;
+  return el('span',{class:'identity-badges'},
+    className?el('span',{class:'identity-badge class-'+a.classId,title:i?.classSource==='combat-log'?'Recorded COMBATANT_INFO class in the same archived log. Class is not specialization or role.':i?.classSource==='companion'?'Recorded by UnitClass in the companion addon.':'Character class'},className):null,
+    knownRoles.includes(role)?el('span',{class:'identity-badge '+(assigned?'recorded':'inferred'),title:assigned?'Assignment returned by UnitGroupRolesAssigned; not an activity estimate.':i?.inferenceReason||'Estimated from encounter activity'},roleNames[role]+(assigned?' · recorded assignment':' · inferred')):null);
 }
+
 function identityView(a){const i=a.identity;return el('div',{},el('h3',{},'Character information'),table(['Field','Value','Evidence'],[
  ['Class',classNames[a.classId]||'Unknown',i?.classSource==='combat-log'?'Recorded · combat log COMBATANT_INFO, same archived log':i?.classSource==='companion'?'Recorded · companion UnitClass':'Not recorded'],
  ['Race',i?.race||'Unknown',i?.race?'Recorded · companion UnitRace':'Not present in combat log; awaiting companion observation'],
