@@ -1,5 +1,27 @@
 'use strict';
 (function (root) {
+  // Conservative reviewed policy: only this targeted temporary ally buff is
+  // verified from the pinned Forever spell metadata. Unknown effects stay out.
+  const activeEffects=new Set(['upstream:Power Infusion']);
+  function damageMode(report,mode='active') {
+    if(mode==='total')return {...report,damageMode:mode};
+    if(!['active','basic'].includes(mode))throw new Error('invalid-damage-mode');
+    const edges=mode==='active'?report.supportEdges.filter(e=>activeEffects.has(e.effectId)):[];
+    const key=x=>JSON.stringify([x.actorId||x.recipientId,x.targetId,x.spellId??x.recipientSpellId]);
+    const credits=new Map();for(const e of edges)credits.set(key(e),(credits.get(key(e))||0)+e.damageMilli);
+    const abilities=report.abilities.map(a=>({...a,rawMilli:mode==='basic'?a.loggedAmount*1000:a.rawMilli,receivedMilli:0}));
+    if(mode==='active'){
+      const groups=new Map();report.abilities.forEach((a,i)=>{const k=key(a);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);});
+      for(const [k,indices] of groups){const credit=credits.get(k)||0,total=indices.reduce((n,i)=>n+report.abilities[i].receivedMilli,0);if(!credit)continue;if(!total||credit>total)throw new Error('invalid-active-credit');
+        const parts=indices.map(i=>{const product=BigInt(credit)*BigInt(report.abilities[i].receivedMilli);return {i,value:Number(product/BigInt(total)),remainder:product%BigInt(total)};});
+        let left=credit-parts.reduce((n,p)=>n+p.value,0);parts.sort((a,b)=>a.remainder===b.remainder?a.i-b.i:a.remainder>b.remainder?-1:1);for(const p of parts){abilities[p.i].receivedMilli=p.value+(left>0?1:0);if(left>0)left--;}
+      }
+    }
+    const zero=()=>({rawMilli:0,receivedMilli:0,givenMilli:0,ownMilli:0,contributionMilli:0});
+    const metrics=new Map(report.actors.map(a=>[a.id,zero()]));for(const a of abilities){const m=metrics.get(a.actorId);m.rawMilli+=a.rawMilli;m.receivedMilli+=a.receivedMilli;}for(const e of edges)metrics.get(e.providerId).givenMilli+=e.damageMilli;
+    const totals=zero();for(const m of metrics.values()){m.ownMilli=m.rawMilli-m.receivedMilli;m.contributionMilli=m.ownMilli+m.givenMilli;for(const k of Object.keys(totals))totals[k]+=m[k];}
+    return {...report,damageMode:mode,abilities,supportEdges:edges,actors:report.actors.map(a=>({...a,metrics:metrics.get(a.id)})),totals};
+  }
   function breakdown(report, actorId, targetId = 'all', combineRanks = false) {
     const rows = report.abilities.filter(a => a.actorId === actorId && (targetId === 'all' || a.targetId === targetId));
     const abilities = new Map(), targets = new Map();
@@ -30,6 +52,6 @@
     const sum=(rs,k='amountMilli')=>rs.reduce((n,r)=>n+r[k],0)/1000;
     return {available:!!report.mana,received,given,gained:sum(received),self:sum(received.filter(r=>r.providerId===actorId)),external:sum(received.filter(r=>r.providerId!==null&&r.providerId!==actorId)),unattributed:sum(received.filter(r=>r.providerId===null)),supplied:sum(given),wasted:sum(received,'wastedMilli')};
   }
-  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown };
-  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown };
+  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown, damageMode };
+  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown, damageMode };
 })(typeof window !== 'undefined' ? window : globalThis);
