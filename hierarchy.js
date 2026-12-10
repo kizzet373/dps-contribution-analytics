@@ -17,11 +17,13 @@
     const actors=new Map(),targets=new Map(),pets=new Map(),abilities=new Map(),edges=new Map(),actorReports=new Map();
     const metrics=['rawMilli','receivedMilli','givenMilli','ownMilli','contributionMilli'];
     const numeric=['rawMilli','receivedMilli','casts','hits','crits','misses','loggedAmount','absorbedAmount','overkillAmount','resistedAmount','blockedAmount'];
+    const auraUnits=new Map(),auraRows=new Map();let auraReportCount=0;
     const enemyRows=[];let enemyReportCount=0;
     const manaRows=[];let manaReportCount=0;
     const careRows=[]; let careReportCount=0;
     const totals=Object.fromEntries(metrics.map(k=>[k,0]));
     for(const r of reports){
+      if(r.auras){auraReportCount++;for(const u of r.auras.units){if(!auraUnits.has(u.unitId))auraUnits.set(u.unitId,{...u,durationMs:0});auraUnits.get(u.unitId).durationMs+=u.durationMs;}for(const row of r.auras.rows){const key=JSON.stringify([row.unitId,row.spellId,row.auraType]);if(!auraRows.has(key))auraRows.set(key,{...row,uptimeMs:0,applications:0,refreshes:0,uncertain:false});const a=auraRows.get(key);for(const k of ['uptimeMs','applications','refreshes'])a[k]+=row[k];a.uncertain ||= row.uncertain;}}
       if(r.enemyDamage){enemyReportCount++;enemyRows.push(...r.enemyDamage.rows);}
       if(r.mana){manaReportCount++;manaRows.push(...r.mana.rows);}
       if(r.care){careReportCount++;careRows.push(...r.care.rows);}
@@ -56,7 +58,7 @@
       const covered=rows.every(Boolean)&&rs.reduce((n,r)=>n+r.encounter.durationMs,0)===actorDurations[id];
       return [id,covered?rows.reduce((n,r)=>n+r.aliveMs,0):null];
     }));
-    return { enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorAliveDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
+    return { auras:auraReportCount?{version:'observed-auras-v1',units:[...auraUnits.values()],rows:[...auraRows.values()],reportCount:auraReportCount}:null, enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorAliveDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
   }
   if(typeof module!=='undefined')module.exports={aggregate,durationOf,fightKind,fightLabels};else root.EncounterHierarchy={aggregate,durationOf,fightKind,fightLabels};
 })(typeof window!=='undefined'?window:globalThis);

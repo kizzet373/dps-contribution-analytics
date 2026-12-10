@@ -173,6 +173,28 @@ function enemyDamageView(r){
       select('Enemy damage units',[['rate','Per second'],['total','Totals']],units,v=>{units=v;draw();}),el('input',{type:'search','aria-label':'Find enemy, recipient or ability',placeholder:'Find enemy, recipient or ability…',onInput:e=>{query=e.target.value.trim().toLowerCase();draw();}}),list);draw();
   });return wrap;
 }
+function auraView(r,unitId){
+  if(!r.auras)return el('p',{class:'notice'},'Aura uptime is unavailable in this older report.');
+  const unit=r.auras.units.find(u=>u.unitId===unitId);
+  if(!unit)return el('p',{class:'muted'},'No aura observation window is available for this unit.');
+  const wrap=el('div',{class:'aura-view'}),body=el('div');let type='BUFF',query='';
+  const draw=()=>{const rows=r.auras.rows.filter(a=>a.unitId===unitId&&a.auraType===type&&a.spellName.toLowerCase().includes(query)).sort((a,b)=>b.uptimeMs-a.uptimeMs||a.spellName.localeCompare(b.spellName));body.replaceChildren(rows.length?table(['Aura','Uptime','Time present','Applications','Refreshes'],rows.map(a=>[
+    el('span',{class:'spell-cell'},el('img',{class:'spell-icon',src:'./spell-icons/'+a.spellId+'.jpg',alt:'',loading:'lazy',onError:e=>{e.currentTarget.hidden=true;}}),el('span',{},a.spellName,a.uncertain?el('small',{class:'subtext',title:'An application or removal boundary is missing. Only the observed interval is counted; earlier presence is unknown.'},' · incomplete history'):null)),
+    el('span',{class:'aura-uptime'},el('strong',{},unit.durationMs?(a.uptimeMs*100/unit.durationMs).toFixed(1)+'%':'—'),el('span',{class:'aura-track'},el('span',{style:'width:'+(unit.durationMs?a.uptimeMs*100/unit.durationMs:0)+'%'}))),duration(a.uptimeMs),number(a.applications),number(a.refreshes)
+  ]),[1,2,3,4]):el('p',{class:'muted'},'No matching '+(type==='BUFF'?'buff':'debuff')+' events recorded. Missing aura events do not prove zero uptime.'));};
+  wrap.append(el('p',{class:'subtext'},'Observed presence on this unit, not contribution credit. '+(unit.kind==='character'?'Denominator: full encounter time, including dead time.':'Denominator: first observed enemy combat activity to recorded death or fight end.')+' '+duration(unit.durationMs)+' measured'+(r.aggregate?' across covered encounters':'')+'. Overlapping casters and stacks count once; refreshes do not add extra time. Death ends the tracked interval. Missing pre-log auras remain unknown.'),
+    r.aggregate&&r.auras.reportCount<r.reportCount?el('p',{class:'notice'},'Aura coverage: '+r.auras.reportCount+' of '+r.reportCount+' reports. Percentages use covered reports only.'):null,
+    el('div',{class:'ranking-controls'},select('Aura type',[['BUFF','Buffs'],['DEBUFF','Debuffs']],type,v=>{type=v;draw();}),el('input',{type:'search','aria-label':'Find aura',placeholder:'Find a buff or debuff…',onInput:e=>{query=e.target.value.toLowerCase();draw();}})),body);draw();return wrap;
+}
+function enemyAuraView(r){
+  const wrap=el('details',{class:'panel enemy-auras'},el('summary',{},'Enemy buffs & debuffs'));let built=false;
+  wrap.addEventListener('toggle',()=>{if(!wrap.open||built)return;built=true;
+    const units=r.auras?.units.filter(u=>u.kind==='enemy').sort((a,b)=>a.name.localeCompare(b.name))||[];
+    if(!units.length){wrap.append(el('p',{class:'muted'},r.auras?'No enemies recorded in this scope.':'Aura uptime is unavailable in this older report.'));return;}
+    const counts=new Map(),totals=new Map();for(const u of units)totals.set(u.name,(totals.get(u.name)||0)+1);const choices=units.map(u=>{const index=(counts.get(u.name)||0)+1;counts.set(u.name,index);return [u.unitId,u.name+(totals.get(u.name)>1?' - '+index:'')];});
+    const body=el('div',{},auraView(r,units[0].unitId));wrap.append(el('p',{class:'subtext'},'Choose an individual enemy. Same-named enemies remain separate; a debuff on one target does not count for the others.'),select('Enemy aura target',choices,units[0].unitId,id=>body.replaceChildren(auraView(r,id))),body);
+  });return wrap;
+}
 function identityBadges(a){
   const i=a.identity, knownRoles=['TANK','HEALER','DAMAGER'];
   const assigned=i?.assignedSource==='companion'&&knownRoles.includes(i?.assignedRole);
@@ -243,7 +265,7 @@ function scopePage(sessionId) {
     isShared?el('p',{class:'notice info'},'Shared snapshot from '+date(state.publishedAt)+'. Updates are batched every six minutes while the PC is online, plus deployment time. Experimental parsing and estimated support retain their limitations.'):null,
     el('div',{class:'stats'},stat('Encounters',number(r.reportCount),'One selected revision per encounter'),stat('Observed characters',number(r.actors.length),'Grouped by logged identity'),stat('Combat time',duration(r.encounter.durationMs),'Overlapping timed fights counted once'),stat('Raw damage',number(r.totals.rawMilli/1000),state.damageMode==='basic'?'Logged damage; excludes absorption':'Logged + absorbed damage',true)),
     session?encounterStrip(session):null,
-    enemyDamageView(r),
+    enemyDamageView(r),enemyAuraView(r),
     el('div',{class:'section-head'},el('h2',{},'Characters in this scope'),select('Sort scope characters',[['contributionMilli','Sort: contribution'],['rawMilli','Sort: raw damage'],['givenMilli','Sort: support given']],sortKey,v=>{sortKey=v;characters.replaceChildren(characterPanels(r,sortKey));})),
     el('p',{class:'subtext'},'Open a character to expand their ability and damage breakdown. Character DPS uses time in encounters where that character was observed, excluding idle time.'), characters,
     !r.reportCount?el('div',{class:'empty'},el('h2',{},'No encounters recorded yet.'),el('p',{},'Record combat or import a log. Synthetic demonstrations can be included above.')):null,
@@ -334,7 +356,7 @@ async function encounter(id, revision) {
   $('#main').replaceChildren(el('nav', { class: 'scope-breadcrumbs', 'aria-label': 'Encounter hierarchy' }, el('a', { href: '#/overall' }, 'Overall'), ' → ', parent ? el('a', { href: '#/session/' + parent.id }, parent.name) : el('a', {href:'#/history'}, 'Encounters'), ' → ', r.encounter.bossName), headingNode, el('div', { class: 'detail-top' }, fightTypeBadge(r.encounter),badge(r.encounter.outcome), synthetic ? el('span', { class: 'tag' }, 'SYNTHETIC DATA') : null, el('span', {}, r.completeness.status + ' report'), el('span', {}, isShared ? 'Shared from the local parser' : isPublic ? 'Public timing shifted to minute precision' : 'Immutable local record')), ...(r.completeness.status !== 'complete' ? [el('div', { class: 'notice' }, isShared?'This report is incomplete or uses an experimental parser. Interpret its measurements with the recorded limitations.':'This report is incomplete or uses an experimental parser. It is retained locally and cannot be published.')] : []),
     el('details', { class: 'scope-notes' }, el('summary', {}, 'Encounter details & participation'), el('p', {}, encounterLabel(r.encounter)), el('p', {}, r.encounter.details ? (r.encounter.details.boundary === 'inactivity' ? 'Boundary: first observed attack through last combat activity; closed after an 8-second quiet period. Outcome is unknown, not a confirmed kill or wipe.' : r.encounter.details.boundary === 'encounter-markers' ? 'Boundary: explicit boss encounter markers.' : 'Boundary: log ended before a quiet period could confirm the end of combat.') : 'Older report: participation classification was not recorded.'), el('p', {}, 'Participation is based on observed self/party/raid flags. Personal means no party or raid participant was observed; it does not prove you were ungrouped. Observed actors include damage dealers and players seen receiving attacks or healing. This is not a full group roster.'), el('p', {}, 'Observed participants: ' + (r.actors.map(a => a.displayName).join(', ') || 'None identified')), el('p', {}, 'Targets: ' + (r.targets.map(t => t.name).join(', ') || 'None identified'))),
     el('div', { class: 'stats' }, stat('Observed damage', number(r.totals.rawMilli / 1000), state.damageMode==='basic'?'Logged damage; excludes absorption':'Logged + absorbed damage'), stat('Encounter DPS', dps(r.totals, 'rawMilli'), 'All eligible hostile targets'), ...(state.damageMode==='basic'?[]:[stat('Modeled support', number(r.totals.givenMilli / 1000), 'Damage reassigned, never added', true), stat('Support share',r.totals.rawMilli?(100*r.totals.givenMilli/r.totals.rawMilli).toFixed(1)+'%':'—','Estimated share reassigned') ])),
-    enemyDamageView(r),
+    enemyDamageView(r),enemyAuraView(r),
     el('div', { class: 'section-head' }, el('h2', {}, 'Within this encounter'), select('Sort players', [['contributionMilli', 'Sort: contribution'], ['rawMilli', 'Sort: raw damage'], ['givenMilli', 'Sort: support given']], sortKey, v => { sortKey = v; renderActors(); })), reportRows,
     el('div', { class: 'formula',hidden:state.damageMode==='basic' }, el('div', {}, el('strong', {}, 'One encounter. A balanced ledger.'), el('p', {}, 'Support received is credited to its provider. Raw damage includes absorption and is not necessarily target health removed.')), el('div', { class: 'formula-equation' }, 'Raw − received + given = contribution')),
     el('div', { class: 'panels' }, el('section', { class: 'panel',hidden:state.damageMode==='basic' }, el('h2', {}, 'Support ledger'), r.supportEdges.length ? encounterSupport(r) : el('p', {}, 'No supported external effects were attributed. Zero modeled support does not establish zero real support.')),
@@ -347,12 +369,12 @@ function basicPlayerDetail(r,a,mount,initialView){
   const name=id=>r.targets.find(t=>t.id===id)?.name||'Unknown target';
   const draw=()=>{
     const b=CharacterDetails.breakdown(r,a.id,target,true),fmt=n=>{const v=CharacterDetails.metricValue(r,a.id,n/1000,units);return v===null?'—':units==='damage'?number(v):v.toFixed(1);},suffix=units==='damage'?'Damage':units==='alive'?'DPS while alive':'DPS';
-    if(['Healing','Survival','Mana','Character'].includes(view)){body.replaceChildren(view==='Character'?identityView(a):view==='Mana'?manaView(r,a):careView(r,a,view));return;}
+    if(['Healing','Survival','Mana','Character','Auras'].includes(view)){body.replaceChildren(view==='Auras'?auraView(r,a.id):view==='Character'?identityView(a):view==='Mana'?manaView(r,a):careView(r,a,view));return;}
     const intro=el('p',{class:'subtext'},'Direct logged damage including owned pets. Amounts use the selected units above.');
     if(view==='Targets'){body.replaceChildren(intro,table(['Target',suffix,'Hits'],b.targets.sort((x,y)=>y.rawMilli-x.rawMilli).map(x=>[name(x.targetId),fmt(x.rawMilli),number(x.hits)]),[1,2]));return;}
     body.replaceChildren(intro,el('div',{class:'stats'},stat(suffix,fmt(b.rawMilli),'Direct logged damage'),stat('Damage done',number(b.rawMilli/1000),'Includes owned pets')),el('div',{class:'ability-list'},b.abilities.sort((x,y)=>y.rawMilli-x.rawMilli).map(x=>el('details',{class:'enemy-source'},el('summary',{},el('span',{class:'spell-cell'},el('img',{class:'spell-icon',src:'./spell-icons/'+x.spellId+'.jpg',alt:'',loading:'lazy',onError:e=>{e.currentTarget.hidden=true;}}),x.spellName+(x.sourcePetId?' · '+(r.pets.find(p=>p.id===x.sourcePetId)?.displayName||'Pet'):'')),' · '+fmt(x.rawMilli)+' '+suffix),table(['Target',suffix,'Hits','Crits'],x.targets.map(t=>[name(t.targetId),fmt(t.rawMilli),number(t.hits),number(t.crits)]),[1,2,3])))));
   };
-  detail.append(el('div',{class:'ranking-controls'},select('Character breakdown',[['Abilities','Abilities'],['Targets','Targets'],['Healing','Healing'],['Survival','Damage mitigation'],['Mana','Mana restoration'],['Character','Character']],view,v=>{view=v;draw();}),select('Character target',[['all','All targets'],...r.targets.map(t=>[t.id,t.name])],target,v=>{target=v;draw();})),body);draw();
+  detail.append(el('div',{class:'ranking-controls'},select('Character breakdown',[['Abilities','Abilities'],['Targets','Targets'],['Healing','Healing'],['Survival','Damage mitigation'],['Mana','Mana restoration'],['Auras','Buffs & Debuffs'],['Character','Character']],view,v=>{view=v;draw();}),select('Character target',[['all','All targets'],...r.targets.map(t=>[t.id,t.name])],target,v=>{target=v;draw();})),body);draw();
   if(mount)mount.replaceChildren(detail);else modal(a.displayName,detail);
 }
 function playerDetail(r, a, mount = null, initialView = 'Abilities') {
@@ -396,7 +418,7 @@ function playerDetail(r, a, mount = null, initialView = 'Abilities') {
       el('h3', { class: 'character-section' }, 'Support received'), supportTable(b.received,'received'),
       el('h3', { class: 'character-section' }, 'Support given'), supportTable(b.given,'given'),
       el('div', { class: 'notice info character-section' }, 'Received is the estimated damage added by other characters’ effects. Given is the same credit on the provider’s side. Real-log estimates use the pinned Forever Combat Reader engine with per-attack budget checks; aura, armor, attack-power and crit assumptions apply. Unseen or unsupported buffs remain unattributed. Synthetic reports retain their separate test model.'),
-      el('p', { class: 'note' }, 'Cast counts, outgoing miss rates, aura uptime and casting-active DPS are not available in these saved reports. Hits are damage events and can include periodic ticks. Icons are matched by spell ID and name from Wowhead Forever and cached locally; ? means no matching icon is available.'));
+      el('p', { class: 'note' }, 'Cast counts, outgoing miss rates and casting-active DPS are not available in these saved reports. Hits are damage events and can include periodic ticks. Icons are matched by spell ID and name from Wowhead Forever and cached locally; ? means no matching icon is available.'));
     const nodes=[...detail.children];
     const abilityStart=nodes.findIndex(n=>n.tagName==='H3');
     const targetStart=nodes.findIndex(n=>n.textContent==='Target breakdown');
@@ -404,6 +426,7 @@ function playerDetail(r, a, mount = null, initialView = 'Abilities') {
     const notesStart=nodes.findIndex(n=>n.classList.contains('notice'));
     const views={Abilities:nodes.slice(abilityStart,targetStart),Targets:nodes.slice(targetStart,supportStart),Support:nodes.slice(supportStart,notesStart),Notes:[nodes[0],nodes[abilityStart+1],...nodes.slice(notesStart)]};
     views.Mana=[manaView(r,a)];
+    views['Buffs & Debuffs']=[auraView(r,a.id)];
     views.Character=[identityView(a)];
     views.Healing=[careView(r,a,'Healing')]; views.Survival=[careView(r,a,'Survival')];
     if(r.aggregate&&r.care&&r.care.reportCount<r.reportCount){const message=`Measurements available for ${r.care.reportCount} of ${r.reportCount} reports; other reports are unavailable, not zero.`;views.Healing.unshift(el('p',{class:'notice'},message));views.Survival.unshift(el('p',{class:'notice'},message));}
@@ -414,7 +437,7 @@ function playerDetail(r, a, mount = null, initialView = 'Abilities') {
     views.Abilities=views.Abilities.filter(n=>n!==nodes[abilityStart+1]);
     const contributionChart=waterfall(b);
     const body=el('div',{class:'breakdown-view'}),tabs=el('div',{class:'breakdown-tabs','aria-label':'Character breakdown views'});
-    const show=name=>{if(!views[name])name='Abilities';selectedView=name;const careSelected=['Healing','Survival','Character','Mana'].includes(name);contributionChart.hidden=careSelected;nodes[1].hidden=careSelected;nodes[2].hidden=careSelected;state.detailSelections[a.id]={targetId,sortKey,selectedView};body.replaceChildren(...views[name]);for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===name));};
+    const show=name=>{if(!views[name])name='Abilities';selectedView=name;const careSelected=['Healing','Survival','Character','Mana','Buffs & Debuffs'].includes(name);contributionChart.hidden=careSelected;nodes[1].hidden=careSelected;nodes[2].hidden=careSelected;state.detailSelections[a.id]={targetId,sortKey,selectedView};body.replaceChildren(...views[name]);for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===name));};
     for(const name of Object.keys(views)) tabs.append(button(name,()=>show(name)));
     detail.replaceChildren(tabs,contributionChart,nodes[1],nodes[2],body);show(selectedView);
 
