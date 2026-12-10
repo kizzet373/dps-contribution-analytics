@@ -280,6 +280,7 @@ function scopeExplorer(sessionId, encounterId) {
   const viewKey=current?.id||'overall';
   if(!state.explorerViews.has(viewKey))state.explorerViews.set(viewKey,{scrollTop:0,filter:'all',query:'',open:!window.matchMedia('(max-width:760px)').matches});
   const view=state.explorerViews.get(viewKey);
+  view.organization ||= 'grouped';view.expandedNames ||= new Set();
   const nav = el('aside', {class:'scope-explorer', 'aria-label':'Browse sessions and encounters'});
   const overall = el('a', {href:'#/overall', class:'scope-home' + (!current ? ' selected' : ''), 'aria-current':!current?'page':undefined}, 'Overall', el('small',{},`${h.sessions.length} sessions · ${h.overall.reportCount} encounters`));
   const sessionSelect = select('Choose session', [['','All sessions'], ...h.sessions.map(s=>[s.id,`${s.name} · ${date(s.report.encounter.startAt)}`])], current?.id || '', value=>{location.hash=value?'#/session/'+value:'#/overall';});
@@ -289,15 +290,25 @@ function scopeExplorer(sessionId, encounterId) {
   function draw(query=searchQuery) {
     searchQuery=query;view.query=query;view.filter=encounterFilter;
     const matches = rows.filter(row => (!current || encounterFilter==='all' || (encounterFilter==='damage'?row.rawMilli>0:encounterFilter==='boss'?encounterKind(row)==='boss':encounterFilter==='combat'?encounterKind(row)!=='boss':encounterScope(row)===encounterFilter)) && (current ? row.bossName+' '+encounterLabel(row) : row.name+' '+row.zones.join(' ')).toLowerCase().includes(query.toLowerCase()));
-    list.replaceChildren(...matches.map(row => current ?
+    const renderRow=row => current ?
       el('a',{href:`#/encounter/${row.encounterId}?revision=${row.revision}`,class:'scope-row fight-row '+(encounterKind(row)==='boss'?'fight-boss':'fight-combat')+(row.encounterId===encounterId?' selected':''),'aria-current':row.encounterId===encounterId?'page':undefined}, el('strong',{title:row.bossName},encounterTitle(row,rows)),fightTypeBadge(row),el('small',{},`${date(row.startAt)} · ${duration(row.durationMs)}`),el('span',{class:'scope-row-metrics'},`${encounterScope(row)} · ${row.rawMilli?compact(row.rawMilli/1000)+' damage':'No recorded damage'}`)) :
-      el('a',{href:'#/session/'+row.id,class:'scope-row'},el('small',{class:'scope-kind'},row.kind.toUpperCase()+' SESSION'),el('strong',{},row.name),el('small',{},date(row.report.encounter.startAt)),el('span',{class:'scope-row-metrics'},`${row.encounters.length} encounters · ${row.report.actors.length} characters`),el('small',{},row.zones.join(' · ')))));
+      el('a',{href:'#/session/'+row.id,class:'scope-row'},el('small',{class:'scope-kind'},row.kind.toUpperCase()+' SESSION'),el('strong',{},row.name),el('small',{},date(row.report.encounter.startAt)),el('span',{class:'scope-row-metrics'},`${row.encounters.length} encounters · ${row.report.actors.length} characters`),el('small',{},row.zones.join(' · ')));
+    if(current&&view.organization==='grouped'){
+      const groups=new Map();for(const row of matches){const key=row.bossName.trim().toLowerCase().replace(/\s+/g,' ');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}
+      list.replaceChildren(...[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([key,group])=>{
+        if(group.length===1)return renderRow(group[0]);
+        const kinds=new Set(group.map(encounterKind)),tone=kinds.size===1?(kinds.has('boss')?'fight-boss':'fight-combat'):'fight-mixed';
+        return el('details',{class:'encounter-name-group '+tone,open:view.expandedNames.has(key),onToggle:e=>{if(!e.currentTarget.isConnected)return;if(e.currentTarget.open)view.expandedNames.add(key);else view.expandedNames.delete(key);}},
+          el('summary',{},el('strong',{},group[0].bossName),el('small',{},group.length+' fights'+(kinds.size>1?' · Boss + unmarked':kinds.has('boss')?' · Boss':' · Non-boss / unmarked')+(group.some(e=>e.encounterId===encounterId)?' · Selected':''))),
+          group.map(renderRow));
+      }));
+    }else list.replaceChildren(...matches.map(renderRow));
     if (!matches.length) list.append(el('p',{class:'muted'},'No matching '+(current?'encounters':'sessions')+'.'));
   }
   draw();
   nav.append(el('div',{class:'eyebrow'},'BROWSE COMBAT'),overall,el('label',{class:'scope-select'},'Session',sessionSelect));
   if (current) nav.append(el('a',{href:'#/session/'+current.id,class:'scope-home'+(!encounterId?' selected':''),'aria-current':!encounterId?'page':undefined},'Session overview',el('small',{},`${current.encounters.length} encounters · ${current.report.actors.length} characters`)));
-  nav.append(el('details',{class:'scope-browser',open:view.open,onToggle:e=>{if(e.currentTarget.isConnected)view.open=e.currentTarget.open;}},el('summary',{class:'scope-list-heading'},current?'Encounters':'Sessions',el('span',{},String(rows.length))),el('input',{type:'search',placeholder:current?'Find an encounter…':'Find a session…','aria-label':current?'Find an encounter':'Find a session',value:searchQuery,onInput:e=>{view.scrollTop=0;draw(e.target.value);}}),current?select('Filter encounters',[['all','All encounters'],['boss','Bosses'],['combat','Non-boss / unmarked'],['personal','Personal'],['group','Group'],['damage','With recorded damage']],encounterFilter,v=>{encounterFilter=v;view.scrollTop=0;draw();}):null,list));
+  nav.append(el('details',{class:'scope-browser',open:view.open,onToggle:e=>{if(e.currentTarget.isConnected)view.open=e.currentTarget.open;}},el('summary',{class:'scope-list-heading'},current?'Encounters':'Sessions',el('span',{},String(rows.length))),el('input',{type:'search',placeholder:current?'Find an encounter…':'Find a session…','aria-label':current?'Find an encounter':'Find a session',value:searchQuery,onInput:e=>{view.scrollTop=0;draw(e.target.value);}}),current?select('Filter encounters',[['all','All encounters'],['boss','Bosses'],['combat','Non-boss / unmarked'],['personal','Personal'],['group','Group'],['damage','With recorded damage']],encounterFilter,v=>{encounterFilter=v;view.scrollTop=0;draw();}):null,current?select('Organize encounters',[['chronological','Chronological'],['grouped','Grouped by Encounter Name']],view.organization,v=>{view.organization=v;view.scrollTop=0;draw();list.scrollTop=0;}):null,list));
   const content=el('div',{class:'scope-content'},[...$('#main').childNodes]);
   $('#main').replaceChildren(el('div',{class:'analysis-layout'},nav,content));
   list.scrollTop=view.scrollTop;
