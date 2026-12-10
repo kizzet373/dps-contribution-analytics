@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const isShared = document.body.dataset.mode === 'shared';
 const isPublic = isShared || document.body.dataset.mode === 'public';
-const state = { damageMode:'active', entries: [], total: 0, session: null, manifest: null, lastCheck: 0, failures: 0, filter: '', outcome: 'all', model: 'all', quality: 'all', scope: 'all', kind: 'all', report: null, timer: null, hierarchy: null, includeSynthetic: false };
+const state = { explorerViews: new Map(), damageMode:'active', entries: [], total: 0, session: null, manifest: null, lastCheck: 0, failures: 0, filter: '', outcome: 'all', model: 'all', quality: 'all', scope: 'all', kind: 'all', report: null, timer: null, hierarchy: null, includeSynthetic: false };
 const number = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(n);
 const date = s => s ? new Date(s).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Date unknown';
 const duration = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -252,14 +252,17 @@ function scopeExplorer(sessionId, encounterId) {
   const h = state.hierarchy;
   if (!h) return;
   const current = h.sessions.find(s => s.id === sessionId || s.encounters.some(e => e.encounterId === encounterId));
+  const viewKey=current?.id||'overall';
+  if(!state.explorerViews.has(viewKey))state.explorerViews.set(viewKey,{scrollTop:0,filter:'all',query:'',open:!window.matchMedia('(max-width:760px)').matches});
+  const view=state.explorerViews.get(viewKey);
   const nav = el('aside', {class:'scope-explorer', 'aria-label':'Browse sessions and encounters'});
   const overall = el('a', {href:'#/overall', class:'scope-home' + (!current ? ' selected' : ''), 'aria-current':!current?'page':undefined}, 'Overall', el('small',{},`${h.sessions.length} sessions · ${h.overall.reportCount} encounters`));
   const sessionSelect = select('Choose session', [['','All sessions'], ...h.sessions.map(s=>[s.id,`${s.name} · ${date(s.report.encounter.startAt)}`])], current?.id || '', value=>{location.hash=value?'#/session/'+value:'#/overall';});
-  const list = el('div',{class:'scope-list',tabindex:'0','aria-label':current?'Encounters':'Sessions'});
+  const list = el('div',{class:'scope-list','data-view-key':viewKey,onScroll:e=>{if(e.currentTarget.isConnected)view.scrollTop=e.currentTarget.scrollTop;},tabindex:'0','aria-label':current?'Encounters':'Sessions'});
   const rows = current ? current.encounters : h.sessions;
-  let encounterFilter='all', searchQuery='';
+  let encounterFilter=view.filter, searchQuery=view.query;
   function draw(query=searchQuery) {
-    searchQuery=query;
+    searchQuery=query;view.query=query;view.filter=encounterFilter;
     const matches = rows.filter(row => (!current || encounterFilter==='all' || (encounterFilter==='damage'?row.rawMilli>0:encounterFilter==='boss'?encounterKind(row)==='boss':encounterFilter==='combat'?encounterKind(row)!=='boss':encounterScope(row)===encounterFilter)) && (current ? row.bossName+' '+encounterLabel(row) : row.name+' '+row.zones.join(' ')).toLowerCase().includes(query.toLowerCase()));
     list.replaceChildren(...matches.map(row => current ?
       el('a',{href:`#/encounter/${row.encounterId}?revision=${row.revision}`,class:'scope-row fight-row '+(encounterKind(row)==='boss'?'fight-boss':'fight-combat')+(row.encounterId===encounterId?' selected':''),'aria-current':row.encounterId===encounterId?'page':undefined}, el('strong',{title:row.bossName},encounterTitle(row,rows)),fightTypeBadge(row),el('small',{},`${date(row.startAt)} · ${duration(row.durationMs)}`),el('span',{class:'scope-row-metrics'},`${encounterScope(row)} · ${row.rawMilli?compact(row.rawMilli/1000)+' damage':'No recorded damage'}`)) :
@@ -269,9 +272,10 @@ function scopeExplorer(sessionId, encounterId) {
   draw();
   nav.append(el('div',{class:'eyebrow'},'BROWSE COMBAT'),overall,el('label',{class:'scope-select'},'Session',sessionSelect));
   if (current) nav.append(el('a',{href:'#/session/'+current.id,class:'scope-home'+(!encounterId?' selected':''),'aria-current':!encounterId?'page':undefined},'Session overview',el('small',{},`${current.encounters.length} encounters · ${current.report.actors.length} characters`)));
-  nav.append(el('details',{class:'scope-browser',open:!window.matchMedia('(max-width:760px)').matches},el('summary',{class:'scope-list-heading'},current?'Encounters':'Sessions',el('span',{},String(rows.length))),el('input',{type:'search',placeholder:current?'Find an encounter…':'Find a session…','aria-label':current?'Find an encounter':'Find a session',onInput:e=>draw(e.target.value)}),current?select('Filter encounters',[['all','All encounters'],['boss','Bosses'],['combat','Non-boss / unmarked'],['personal','Personal'],['group','Group'],['damage','With recorded damage']],encounterFilter,v=>{encounterFilter=v;draw();}):null,list));
+  nav.append(el('details',{class:'scope-browser',open:view.open,onToggle:e=>{if(e.currentTarget.isConnected)view.open=e.currentTarget.open;}},el('summary',{class:'scope-list-heading'},current?'Encounters':'Sessions',el('span',{},String(rows.length))),el('input',{type:'search',placeholder:current?'Find an encounter…':'Find a session…','aria-label':current?'Find an encounter':'Find a session',value:searchQuery,onInput:e=>{view.scrollTop=0;draw(e.target.value);}}),current?select('Filter encounters',[['all','All encounters'],['boss','Bosses'],['combat','Non-boss / unmarked'],['personal','Personal'],['group','Group'],['damage','With recorded damage']],encounterFilter,v=>{encounterFilter=v;view.scrollTop=0;draw();}):null,list));
   const content=el('div',{class:'scope-content'},[...$('#main').childNodes]);
   $('#main').replaceChildren(el('div',{class:'analysis-layout'},nav,content));
+  list.scrollTop=view.scrollTop;
 }
 function history() {
   const entries = state.entries, kills = entries.filter(e => e.outcome === 'kill'), totalDuration = entries.reduce((n, e) => n + e.durationMs, 0), roster = Math.max(0, ...entries.map(e => e.actorCount));
@@ -452,6 +456,8 @@ function guide() {
   $('#main').replaceChildren(heading('KNOW WHAT THE NUMBERS MEAN', 'Field guide', 'A transparent model is more useful than a mysterious score.'), el('div', { class: 'guide-grid' }, cards.map(([title, text]) => el('section', { class: 'panel' }, el('h2', {}, title), el('p', {}, text)))), ...(!isPublic ? [el('hr', { class: 'divider' }), button('Load synthetic demo', addDemo, 'primary')] : []));
 }
 async function route() {
+  const previousList=$('.scope-list[data-view-key]');
+  if(previousList){const view=state.explorerViews.get(previousList.dataset.viewKey);if(view)view.scrollTop=previousList.scrollTop;}
   const hash = location.hash || '#/overall'; const page = hash.startsWith('#/publishing') ? 'publishing' : hash.startsWith('#/guide') ? 'guide' : 'history';
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page)); $('#crumb').textContent = page === 'publishing' ? 'Publishing' : page === 'guide' ? 'Field guide' : hash.startsWith('#/encounter') ? 'Encounter report' : 'Encounter history';
   const sessionMatch = /^#\/session\/([a-f0-9]{64})$/.exec(hash);
