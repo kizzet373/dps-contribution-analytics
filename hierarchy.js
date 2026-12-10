@@ -10,10 +10,12 @@
     const actors=new Map(),targets=new Map(),pets=new Map(),abilities=new Map(),edges=new Map(),actorReports=new Map();
     const metrics=['rawMilli','receivedMilli','givenMilli','ownMilli','contributionMilli'];
     const numeric=['rawMilli','receivedMilli','casts','hits','crits','misses','loggedAmount','absorbedAmount','overkillAmount','resistedAmount','blockedAmount'];
+    const enemyRows=[];let enemyReportCount=0;
     const manaRows=[];let manaReportCount=0;
     const careRows=[]; let careReportCount=0;
     const totals=Object.fromEntries(metrics.map(k=>[k,0]));
     for(const r of reports){
+      if(r.enemyDamage){enemyReportCount++;enemyRows.push(...r.enemyDamage.rows);}
       if(r.mana){manaReportCount++;manaRows.push(...r.mana.rows);}
       if(r.care){careReportCount++;careRows.push(...r.care.rows);}
       const targetMap = new Map(r.targets.map(t=>[t.id, 'scope-target:' + (t.npcId ?? t.name)]));
@@ -40,7 +42,7 @@
     }
     const starts=reports.map(r=>r.encounter.startAt).filter(Boolean).sort(),ends=reports.map(r=>r.encounter.endAt).filter(Boolean).sort();
     const actorDurations=Object.fromEntries([...actorReports].map(([id,rs])=>[id,durationOf(rs)]));
-    return { mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
+    return { enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
   }
   if(typeof module!=='undefined')module.exports={aggregate,durationOf};else root.EncounterHierarchy={aggregate,durationOf};
 })(typeof window!=='undefined'?window:globalThis);

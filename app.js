@@ -116,7 +116,7 @@ function manaView(r,a){
   function draw(){
     const fmt=n=>units==='rate'?(seconds?(n/seconds).toFixed(2):'—'):number(n),suffix=units==='rate'?' / sec':'';
     const group=rows=>{const map=new Map();for(const row of rows){const key=JSON.stringify([row.spellId,row.providerId,row.recipientId,row.sourceName]);if(!map.has(key))map.set(key,{...row,amountMilli:0,wastedMilli:0,events:0});const x=map.get(key);x.amountMilli+=row.amountMilli;x.wastedMilli+=row.wastedMilli;x.events+=row.events;}return [...map.values()].sort((a,b)=>b.amountMilli-a.amountMilli);};
-    const spell=x=>el('span',{class:'ability-name'},el('img',{class:'spell-icon',src:`./spell-icons/${x.spellId}.jpg`,alt:'',loading:'lazy'}),x.spellName);
+    const spell=x=>el('span',{class:'ability-name'},el('img',{class:'spell-icon',src:`./spell-icons/${x.spellId}.jpg`,alt:'',loading:'lazy',onError:e=>{e.currentTarget.hidden=true;}}),x.spellName);
     body.replaceChildren(el('p',{class:'subtext'},'Recorded mana restoration only. Passive regeneration without an energize event is unavailable. Mana gains include abilities, refunds and consumables; rage, energy and combo points are excluded. Rates use this character’s observed encounter time.'),
       el('div',{class:'stats'},stat('Mana gained'+suffix,fmt(m.gained),'Actual logged gain; waste is separate'),stat('From others'+suffix,fmt(m.external),'Known external player / pet owners'),stat('Supplied to others'+suffix,fmt(m.supplied),'Excludes self-restoration'),stat('Wasted'+suffix,fmt(m.wasted),'Logged over-energize')),
       el('p',{class:'subtext'},'Self-restoration'+suffix+': '+fmt(m.self)+' · Unknown source owner'+suffix+': '+fmt(m.unattributed)+'. Self + others + unknown = mana gained. Supplied mana is the provider view of the same gain, not extra mana.'),
@@ -143,6 +143,35 @@ function careView(r,a,kind){
 }
 const classNames={1:'Warrior',2:'Paladin',3:'Hunter',4:'Rogue',5:'Priest',7:'Shaman',8:'Mage',9:'Warlock',11:'Druid'};
 const roleNames={TANK:'Tank',HEALER:'Healer',DAMAGER:'Damage',MIXED:'Mixed / uncertain',NONE:'Unassigned',UNKNOWN:'Unknown'};
+function enemyDamageView(r){
+  const wrap=el('details',{class:'panel enemy-damage'},el('summary',{},'Enemy damage')),body=el('div');
+  wrap.append(body);let built=false;
+  wrap.addEventListener('toggle',()=>{if(!wrap.open||built)return;built=true;
+    if(!r.enemyDamage){body.append(el('p',{class:'notice'},'Enemy damage is unavailable in this older report. Reprocess its source log to add it.'));return;}
+    let units=state.rankingUnits||'rate',query='';const list=el('div');
+    const seconds=r.encounter.durationMs/1000;
+    const draw=()=>{
+      const fmt=n=>units==='rate'?(seconds?(n/seconds).toFixed(1):'—'):number(n),suffix=units==='rate'?' / sec':'';
+      const groups=new Map();
+      for(const row of r.enemyDamage.rows){if(query&&!`${row.enemyName} ${row.recipientName} ${row.spellName}`.toLowerCase().includes(query))continue;
+        const key=r.aggregate?row.enemyName:row.enemyId;if(!groups.has(key))groups.set(key,{name:row.enemyName,ids:new Set(),rows:[],amount:0});const g=groups.get(key);g.ids.add(row.enemyId);g.rows.push(row);g.amount+=row.amount;
+      }
+      list.replaceChildren(...[...groups.values()].sort((a,b)=>b.amount-a.amount).map(g=>{
+        const detail=el('details',{class:'enemy-source'},el('summary',{},g.name+(r.aggregate?' · '+g.ids.size+' observed enemies':' · '+g.rows[0].enemyId.slice(0,6))+' · '+fmt(g.amount)+(units==='rate'?' DPS':' damage')));
+        let loaded=false;detail.addEventListener('toggle',()=>{if(!detail.open||loaded)return;loaded=true;
+          const grouped=new Map();for(const row of g.rows){const key=JSON.stringify([row.recipientId,row.spellId]);if(!grouped.has(key))grouped.set(key,{...row,amount:0,absorbed:0,blocked:0,resisted:0,hits:0,crits:0,overkill:0});const x=grouped.get(key);for(const k of ['amount','absorbed','blocked','resisted','hits','crits','overkill'])x[k]+=row[k];}
+          detail.append(table(['Ability','Damage dealt to','Damage'+suffix,'Share','Hits','Crits','Absorbed'+suffix,'Blocked'+suffix,'Resisted'+suffix,'Overkill'+suffix],[...grouped.values()].sort((a,b)=>b.amount-a.amount).map(x=>[
+            el('span',{class:'ability-name'},el('img',{class:'spell-icon',src:`./spell-icons/${x.spellId}.jpg`,alt:'',loading:'lazy',onError:e=>{e.currentTarget.hidden=true;}}),x.spellName),shortName(x.recipientName)+(x.recipientKind==='player'?'':' (pet / unit)'),fmt(x.amount),g.amount?(100*x.amount/g.amount).toFixed(1)+'%':'—',number(x.hits),number(x.crits),fmt(x.absorbed),fmt(x.blocked),fmt(x.resisted),fmt(x.overkill)
+          ]),[2,3,4,5,6,7,8,9]));
+        });return detail;
+      }));
+      if(!groups.size)list.append(el('p',{class:'muted'},'No matching enemy damage hits recorded.'));
+    };
+    body.append(el('p',{class:'subtext'},'Hostile damage to logged self, party and raid players or pets. Expand an enemy for ability × recipient details. Damage uses the logged amount; absorption, blocking and resistance are separate. Overkill is included in logged damage, not added. Misses and fully absorbed miss events are not damage hits. Rates use the full selected scope’s combat time.'),
+      ...(r.aggregate?[el('p',{class:'subtext'},`Same-named enemies are grouped in this scope. Available in ${r.enemyDamage.reportCount} of ${r.reportCount} reports; missing reports are unavailable, not zero.`)]:[]),
+      select('Enemy damage units',[['rate','Per second'],['total','Totals']],units,v=>{units=v;draw();}),el('input',{type:'search','aria-label':'Find enemy, recipient or ability',placeholder:'Find enemy, recipient or ability…',onInput:e=>{query=e.target.value.trim().toLowerCase();draw();}}),list);draw();
+  });return wrap;
+}
 function identityBadges(a){
   const i=a.identity, knownRoles=['TANK','HEALER','DAMAGER'];
   const assigned=i?.assignedSource==='companion'&&knownRoles.includes(i?.assignedRole);
@@ -203,6 +232,7 @@ function scopePage(sessionId) {
     isShared?el('p',{class:'notice info'},'Shared snapshot from '+date(state.publishedAt)+'. Updates are batched every six minutes while the PC is online, plus deployment time. Experimental parsing and estimated support retain their limitations.'):null,
     el('div',{class:'stats'},stat('Encounters',number(r.reportCount),'One selected revision per encounter'),stat('Observed characters',number(r.actors.length),'Grouped by logged identity'),stat('Combat time',duration(r.encounter.durationMs),'Overlapping timed fights counted once'),stat('Raw damage',number(r.totals.rawMilli/1000),'Logged + absorbed damage',true)),
     session?encounterStrip(session):null,
+    enemyDamageView(r),
     el('div',{class:'section-head'},el('h2',{},'Characters in this scope'),select('Sort scope characters',[['contributionMilli','Sort: contribution'],['rawMilli','Sort: raw damage'],['givenMilli','Sort: support given']],sortKey,v=>{sortKey=v;characters.replaceChildren(characterPanels(r,sortKey));})),
     el('p',{class:'subtext'},'Open a character to expand their ability and damage breakdown. Character DPS uses time in encounters where that character was observed, excluding idle time.'), characters,
     !r.reportCount?el('div',{class:'empty'},el('h2',{},'No encounters recorded yet.'),el('p',{},'Record combat or import a log. Synthetic demonstrations can be included above.')):null,
@@ -287,6 +317,7 @@ async function encounter(id, revision) {
   $('#main').replaceChildren(el('nav', { class: 'scope-breadcrumbs', 'aria-label': 'Encounter hierarchy' }, el('a', { href: '#/overall' }, 'Overall'), ' → ', parent ? el('a', { href: '#/session/' + parent.id }, parent.name) : el('a', {href:'#/history'}, 'Encounters'), ' → ', r.encounter.bossName), headingNode, el('div', { class: 'detail-top' }, badge(r.encounter.outcome), synthetic ? el('span', { class: 'tag' }, 'SYNTHETIC DATA') : null, el('span', {}, r.completeness.status + ' report'), el('span', {}, isShared ? 'Shared from the local parser' : isPublic ? 'Public timing shifted to minute precision' : 'Immutable local record')), ...(r.completeness.status !== 'complete' ? [el('div', { class: 'notice' }, isShared?'This report is incomplete or uses an experimental parser. Interpret its measurements with the recorded limitations.':'This report is incomplete or uses an experimental parser. It is retained locally and cannot be published.')] : []),
     el('details', { class: 'scope-notes' }, el('summary', {}, 'Encounter details & participation'), el('p', {}, encounterLabel(r.encounter)), el('p', {}, r.encounter.details ? (r.encounter.details.boundary === 'inactivity' ? 'Boundary: first observed attack through last combat activity; closed after an 8-second quiet period. Outcome is unknown, not a confirmed kill or wipe.' : r.encounter.details.boundary === 'encounter-markers' ? 'Boundary: explicit boss encounter markers.' : 'Boundary: log ended before a quiet period could confirm the end of combat.') : 'Older report: participation classification was not recorded.'), el('p', {}, 'Participation is based on observed self/party/raid flags. Personal means no party or raid participant was observed; it does not prove you were ungrouped. Observed actors include damage dealers and players seen receiving attacks or healing. This is not a full group roster.'), el('p', {}, 'Observed participants: ' + (r.actors.map(a => a.displayName).join(', ') || 'None identified')), el('p', {}, 'Targets: ' + (r.targets.map(t => t.name).join(', ') || 'None identified'))),
     el('div', { class: 'stats' }, stat('Observed damage', number(r.totals.rawMilli / 1000), 'Logged + absorbed damage'), stat('Encounter DPS', dps(r.totals, 'rawMilli'), 'All eligible hostile targets'), stat('Modeled support', number(r.totals.givenMilli / 1000), 'Damage reassigned, never added', true), stat('Support share',r.totals.rawMilli?(100*r.totals.givenMilli/r.totals.rawMilli).toFixed(1)+'%':'—','Estimated share reassigned')),
+    enemyDamageView(r),
     el('div', { class: 'section-head' }, el('h2', {}, 'Within this encounter'), select('Sort players', [['contributionMilli', 'Sort: contribution'], ['rawMilli', 'Sort: raw damage'], ['givenMilli', 'Sort: support given']], sortKey, v => { sortKey = v; renderActors(); })), reportRows,
     el('div', { class: 'formula' }, el('div', {}, el('strong', {}, 'One encounter. A balanced ledger.'), el('p', {}, 'Support received is credited to its provider. Raw damage includes absorption and is not necessarily target health removed.')), el('div', { class: 'formula-equation' }, 'Raw − received + given = contribution')),
     el('div', { class: 'panels' }, el('section', { class: 'panel' }, el('h2', {}, 'Support ledger'), r.supportEdges.length ? encounterSupport(r) : el('p', {}, 'No supported external effects were attributed. Zero modeled support does not establish zero real support.')),
