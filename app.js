@@ -142,7 +142,7 @@ function careView(r,a,kind){
     table(['Incoming ability','Damage taken','Blocked','Resisted','Absorbed','Hits'],group(c.incoming).sort((a,b)=>b.amount-a.amount).map(x=>[x.spellName,number(x.amount),number(x.blocked),number(x.resisted),number(x.absorbed),number(x.hits)]),[1,2,3,4,5]),el('p',{class:'note'},'Armor and defensive-cooldown prevention are not inferred. Dodges and parries have event counts, not invented prevented-damage amounts. Shields received includes explicit consumption events, including fully absorbed attacks. Absorbed on hits is the damage-event view and may overlap; do not add these together. Shield credit in Healing is the provider’s view of the same protection.'));
 }
 const classNames={1:'Warrior',2:'Paladin',3:'Hunter',4:'Rogue',5:'Priest',7:'Shaman',8:'Mage',9:'Warlock',11:'Druid'};
-const roleNames={TANK:'Tank',HEALER:'Healer',DAMAGER:'Damage',MIXED:'Mixed / uncertain',NONE:'Unassigned',UNKNOWN:'Unknown'};
+const roleNames={TANK:'Tank',HEALER:'Healer',DAMAGER:'DPS',MIXED:'Mixed / uncertain',NONE:'Unassigned',UNKNOWN:'Unknown'};
 function enemyDamageView(r){
   const wrap=el('details',{class:'panel enemy-damage'},el('summary',{},'Enemy damage')),body=el('div');
   wrap.append(body);let built=false;

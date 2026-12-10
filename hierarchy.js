@@ -4,7 +4,7 @@
   function fightLabels(entries){
     const counts=new Map(),labels=new Map(),seen=new Set();
     const sorted=[...entries].sort((a,b)=>(a.startAt||a.finalizedAt||'').localeCompare(b.startAt||b.finalizedAt||'')||a.encounterId.localeCompare(b.encounterId));
-    for(const e of sorted){if(seen.has(e.encounterId))continue;seen.add(e.encounterId);const name=(e.bossName||'Unnamed fight').trim(),key=name.toLowerCase().replace(/\s+/g,' '),n=(counts.get(key)||0)+1;counts.set(key,n);labels.set(e.encounterId,{name,index:n,title:name+' #'+n,kind:fightKind(e)});}
+    for(const e of sorted){if(seen.has(e.encounterId))continue;seen.add(e.encounterId);const name=(e.bossName||'Unnamed fight').trim(),key=name.toLowerCase().replace(/\s+/g,' '),n=(counts.get(key)||0)+1;counts.set(key,n);labels.set(e.encounterId,{name,index:n,title:name+' - '+n,kind:fightKind(e)});}
     return labels;
   }
   function durationOf(reports) {
