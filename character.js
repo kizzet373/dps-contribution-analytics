@@ -52,6 +52,12 @@
     const sum=(rs,k='amountMilli')=>rs.reduce((n,r)=>n+r[k],0)/1000;
     return {available:!!report.mana,received,given,gained:sum(received),self:sum(received.filter(r=>r.providerId===actorId)),external:sum(received.filter(r=>r.providerId!==null&&r.providerId!==actorId)),unattributed:sum(received.filter(r=>r.providerId===null)),supplied:sum(given),wasted:sum(received,'wastedMilli')};
   }
-  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown, damageMode };
-  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown, damageMode };
+  function aliveMetric(report,actor){
+    if(report.aggregate)return null;
+    const row=report.life?.rows.find(r=>r.actorId===actor.id),ms=report.encounter.durationMs;
+    if(!row||!ms)return null;
+    return {...row,percent:100*row.aliveMs/ms,dps:row.aliveMs>0?actor.metrics.contributionMilli/row.aliveMs:null};
+  }
+  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric };
+  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric };
 })(typeof window !== 'undefined' ? window : globalThis);
