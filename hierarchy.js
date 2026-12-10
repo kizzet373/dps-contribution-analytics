@@ -49,7 +49,14 @@
     }
     const starts=reports.map(r=>r.encounter.startAt).filter(Boolean).sort(),ends=reports.map(r=>r.encounter.endAt).filter(Boolean).sort();
     const actorDurations=Object.fromEntries([...actorReports].map(([id,rs])=>[id,durationOf(rs)]));
-    return { enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
+    // Alive rates require complete coverage and non-overlapping encounter time;
+    // otherwise there is no reliable denominator for the combined numerator.
+    const actorAliveDurations=Object.fromEntries([...actorReports].map(([id,rs])=>{
+      const rows=rs.map(r=>r.life?.rows.find(x=>x.actorId===id));
+      const covered=rows.every(Boolean)&&rs.reduce((n,r)=>n+r.encounter.durationMs,0)===actorDurations[id];
+      return [id,covered?rows.reduce((n,r)=>n+r.aliveMs,0):null];
+    }));
+    return { enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorAliveDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
   }
   if(typeof module!=='undefined')module.exports={aggregate,durationOf,fightKind,fightLabels};else root.EncounterHierarchy={aggregate,durationOf,fightKind,fightLabels};
 })(typeof window!=='undefined'?window:globalThis);

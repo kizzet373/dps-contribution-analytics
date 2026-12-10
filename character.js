@@ -53,11 +53,16 @@
     return {available:!!report.mana,received,given,gained:sum(received),self:sum(received.filter(r=>r.providerId===actorId)),external:sum(received.filter(r=>r.providerId!==null&&r.providerId!==actorId)),unattributed:sum(received.filter(r=>r.providerId===null)),supplied:sum(given),wasted:sum(received,'wastedMilli')};
   }
   function aliveMetric(report,actor){
-    if(report.aggregate)return null;
+    if(report.aggregate){const ms=report.actorDurations?.[actor.id],aliveMs=report.actorAliveDurations?.[actor.id];return ms&&aliveMs!=null?{aliveMs,deadMs:ms-aliveMs,percent:100*aliveMs/ms,dps:aliveMs>0?actor.metrics.contributionMilli/aliveMs:null}:null;}
     const row=report.life?.rows.find(r=>r.actorId===actor.id),ms=report.encounter.durationMs;
     if(!row||!ms)return null;
     return {...row,percent:100*row.aliveMs/ms,dps:row.aliveMs>0?actor.metrics.contributionMilli/row.aliveMs:null};
   }
-  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric };
-  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric };
+  function metricValue(report,actorId,value,units='rate'){
+    if(units==='damage')return value;
+    const ms=units==='alive'?(report.aggregate?report.actorAliveDurations?.[actorId]:report.life?.rows.find(r=>r.actorId===actorId)?.aliveMs):(report.actorDurations?.[actorId]??report.encounter.durationMs);
+    return ms>0?value*1000/ms:null;
+  }
+  if (typeof module !== 'undefined') module.exports = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric, metricValue };
+  else root.CharacterDetails = { breakdown, careBreakdown, manaBreakdown, damageMode, aliveMetric, metricValue };
 })(typeof window !== 'undefined' ? window : globalThis);
