@@ -183,7 +183,7 @@ function auraView(r,unitId){
     el('span',{class:'aura-uptime'},el('strong',{},unit.durationMs?(a.uptimeMs*100/unit.durationMs).toFixed(1)+'%':'—'),el('span',{class:'aura-track'},el('span',{style:'width:'+(unit.durationMs?a.uptimeMs*100/unit.durationMs:0)+'%'}))),duration(a.uptimeMs),number(a.applications),number(a.refreshes)
   ]),[1,2,3,4]):el('p',{class:'muted'},'No matching '+(type==='BUFF'?'buff':'debuff')+' events recorded. Missing aura events do not prove zero uptime.'));};
   wrap.append(el('p',{class:'subtext'},'Observed presence on this unit, not contribution credit. '+(unit.kind==='character'?'Denominator: full encounter time, including dead time.':'Denominator: first observed enemy combat activity to recorded death or fight end.')+' '+duration(unit.durationMs)+' measured'+(r.aggregate?' across covered encounters':'')+'. Overlapping casters and stacks count once; refreshes do not add extra time. Death ends the tracked interval. Missing pre-log auras remain unknown.'),
-    r.aggregate&&r.auras.reportCount<r.reportCount?el('p',{class:'notice'},'Aura coverage: '+r.auras.reportCount+' of '+r.reportCount+' reports. Percentages use covered reports only.'):null,
+    ...(r.aggregate&&r.auras.reportCount<r.reportCount?[el('p',{class:'notice'},'Aura coverage: '+r.auras.reportCount+' of '+r.reportCount+' reports. Percentages use covered reports only.')]:[]),
     el('div',{class:'ranking-controls'},select('Aura type',[['BUFF','Buffs'],['DEBUFF','Debuffs']],type,v=>{type=v;draw();}),el('input',{type:'search','aria-label':'Find aura',placeholder:'Find a buff or debuff…',onInput:e=>{query=e.target.value.toLowerCase();draw();}})),body);draw();return wrap;
 }
 function enemyAuraView(r){
