@@ -180,7 +180,7 @@ function identityBadges(a){
   if(!className&&!knownRoles.includes(role))return null;
   return el('span',{class:'identity-badges'},
     className?el('span',{class:'identity-badge class-'+a.classId,title:i?.classSource==='combat-log'?'Recorded COMBATANT_INFO class in the same archived log. Class is not specialization or role.':i?.classSource==='companion'?'Recorded by UnitClass in the companion addon.':'Character class'},className):null,
-    knownRoles.includes(role)?el('span',{class:'identity-badge '+(assigned?'recorded':'inferred'),title:assigned?'Assignment returned by UnitGroupRolesAssigned; not an activity estimate.':i?.inferenceReason||'Estimated from encounter activity'},roleNames[role]+(assigned?' · recorded assignment':' · inferred')):null);
+    knownRoles.includes(role)?el('span',{class:'identity-badge '+(assigned?'recorded':'inferred'),title:assigned?'Assignment returned by UnitGroupRolesAssigned; not an activity estimate.':i?.inferenceReason||'Estimated from encounter activity'},roleNames[role]+(assigned?'':' · inferred')):null);
 }
 
 function identityView(a){const i=a.identity;return el('div',{},el('h3',{},'Character information'),table(['Field','Value','Evidence'],[
@@ -245,6 +245,7 @@ function scopePage(sessionId) {
     el('p',{class:'subtext'},'Open a character to expand their ability and damage breakdown. Character DPS uses time in encounters where that character was observed, excluding idle time.'), characters,
     !r.reportCount?el('div',{class:'empty'},el('h2',{},'No encounters recorded yet.'),el('p',{},'Record combat or import a log. Synthetic demonstrations can be included above.')):null,
     el('details',{class:'scope-notes'},el('summary',{},'Session grouping & data notes'),el('p',{},h.sessionPolicy),session?el('p',{},'Session boundary: '+session.boundary.replaceAll('-',' ')+(session.instanceId!==null?' · Logged map/instance ID: '+session.instanceId:'')+(session.difficultyId!==null?' · Difficulty: '+session.difficultyId:'')):null,
+      session?.locationSummary?.zones?.length?el('p',{class:'subtext'},'Session name: most time in '+session.name+' · '+(session.locationSummary.basis==='logged-zone-time'?'logged location time, including time between fights':'observed combat time fallback')+'. '+session.locationSummary.zones.map(z=>z.name+': '+duration(z.durationMs)).join(' · ')):null,
       el('p',{},'Zone and instance changes do not split a group session. Recorded grouping uses companion group observations; inferred grouping uses combat participation and may miss joins or leaves between fights. Each encounter remains an individual fight.'))].filter(node=>node!==null));
 }
 function scopeExplorer(sessionId, encounterId) {
