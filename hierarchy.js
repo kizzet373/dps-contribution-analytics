@@ -1,5 +1,12 @@
 'use strict';
 (function(root){
+  function fightKind(e){return e.details?.kind==='boss'||(e.details?.kind!=='combat'&&e.bossId!==null&&e.bossId!==undefined)?'boss':'combat';}
+  function fightLabels(entries){
+    const counts=new Map(),labels=new Map(),seen=new Set();
+    const sorted=[...entries].sort((a,b)=>(a.startAt||a.finalizedAt||'').localeCompare(b.startAt||b.finalizedAt||'')||a.encounterId.localeCompare(b.encounterId));
+    for(const e of sorted){if(seen.has(e.encounterId))continue;seen.add(e.encounterId);const name=(e.bossName||'Unnamed fight').trim(),key=name.toLowerCase().replace(/\s+/g,' '),n=(counts.get(key)||0)+1;counts.set(key,n);labels.set(e.encounterId,{name,index:n,title:name+' #'+n,kind:fightKind(e)});}
+    return labels;
+  }
   function durationOf(reports) {
     const intervals=[];let unknown=0;
     for(const r of reports){const start=Date.parse(r.encounter.startAt);if(Number.isFinite(start))intervals.push([start,start+r.encounter.durationMs]);else unknown+=r.encounter.durationMs;}
@@ -44,5 +51,5 @@
     const actorDurations=Object.fromEntries([...actorReports].map(([id,rs])=>[id,durationOf(rs)]));
     return { enemyDamage:enemyReportCount?{version:'enemy-damage-v1',rows:enemyRows,reportCount:enemyReportCount}:null, mana:manaReportCount?{version:'recorded-mana-v1',rows:manaRows,reportCount:manaReportCount}:null, care:careReportCount?{version:'observed-care-v1',rows:careRows,reportCount:careReportCount}:null,aggregate:true,reportCount:reports.length,actorDurations,actorEncounterCounts:Object.fromEntries([...actorReports].map(([id,rs])=>[id,rs.length])),encounter:{bossName:name,startAt:starts[0]||null,endAt:ends.at(-1)||null,durationMs:durationOf(reports)},actors:[...actors.values()],targets:[...targets.values()],pets:[...pets.values()],abilities:[...abilities.values()],supportEdges:[...edges.values()],totals };
   }
-  if(typeof module!=='undefined')module.exports={aggregate,durationOf};else root.EncounterHierarchy={aggregate,durationOf};
+  if(typeof module!=='undefined')module.exports={aggregate,durationOf,fightKind,fightLabels};else root.EncounterHierarchy={aggregate,durationOf,fightKind,fightLabels};
 })(typeof window!=='undefined'?window:globalThis);
