@@ -33,4 +33,4 @@
 
 .fight-boss{--fight-color:#f0ca82;--fight-bg:#2d271d}.fight-combat{--fight-color:#8cc9ff;--fight-bg:#1b2938}.fight-type{display:inline-block;font-size:10px;color:var(--fight-color);background:var(--fight-bg);border:1px solid var(--fight-color);border-radius:4px;padding:1px 5px;white-space:nowrap}.scope-row.fight-row{border-left:3px solid var(--fight-color)}.scope-row.fight-row strong,.boss-name.fight-boss,.boss-name.fight-combat{color:var(--fight-color)}.scope-row.fight-row.selected{background:var(--fight-bg);box-shadow:inset 0 0 0 1px var(--fight-color)}.encounter-chips{max-height:180px;overflow:auto}.encounter-chip{max-width:100%;overflow-wrap:anywhere}
 
-.alive-badge{display:inline-block;font-size:10px;font-weight:400;margin-left:7px;color:#9db6a5}.alive-badge.died{color:#e7bd7a}.ability-value .alive-dps{display:block;color:#e7bd7a;font-size:10px;white-space:normal;line-height:1.3;margin-top:3px}
+.alive-badge{display:inline-block;font-size:10px;font-weight:400;margin-left:7px;color:#9db6a5}.alive-badge.died{color:#e7bd7a}
