@@ -224,7 +224,7 @@ function scopePage(sessionId) {
   $('#crumb').textContent = session ? 'Session' : 'Overall';
   const characters = el('div', {}, characterPanels(r));
   const check = el('input', {type:'checkbox', 'aria-label':'Include synthetic demonstrations', onChange:async e=>{ state.includeSynthetic=e.target.checked; await refresh(true); }}); check.checked=state.includeSynthetic;
-  const summary = session ? `${session.kind} session · ${date(r.encounter.startAt)} · ${session.zones.join(' → ') || 'Zone unavailable'}` : 'All recorded sessions, with damage and contribution grouped by character.';
+  const summary = session ? `${session.kind} session · ${session.evidence||'inferred'} grouping · ${date(r.encounter.startAt)} · ${session.zones.join(' → ') || 'Zone unavailable'}` : 'All recorded sessions, with damage and contribution grouped by character.';
   $('#main').replaceChildren(...[
     el('nav',{class:'scope-breadcrumbs','aria-label':'Encounter hierarchy'},el('a',{href:'#/overall'},'Overall'),session?[' → ',session.name]:[]),
     heading(session?'SESSION':'ALL SESSIONS',session?session.name:'Overall',summary,!session&&!isPublic?[button('＋ Import log',importDialog,'primary'),el('a',{href:'#/encounters',class:'back'},'Flat encounter history')]:[]),
@@ -237,7 +237,7 @@ function scopePage(sessionId) {
     el('p',{class:'subtext'},'Open a character to expand their ability and damage breakdown. Character DPS uses time in encounters where that character was observed, excluding idle time.'), characters,
     !r.reportCount?el('div',{class:'empty'},el('h2',{},'No encounters recorded yet.'),el('p',{},'Record combat or import a log. Synthetic demonstrations can be included above.')):null,
     el('details',{class:'scope-notes'},el('summary',{},'Session grouping & data notes'),el('p',{},h.sessionPolicy),session?el('p',{},'Session boundary: '+session.boundary.replaceAll('-',' ')+(session.instanceId!==null?' · Logged map/instance ID: '+session.instanceId:'')+(session.difficultyId!==null?' · Difficulty: '+session.difficultyId:'')):null,
-      el('p',{},'These are observed visits, not verified instance lockouts. Reports without usable location evidence are marked unclassified. Contribution totals retain the underlying reports’ estimation limits.'))].filter(node=>node!==null));
+      el('p',{},'Zone and instance changes do not split a group session. Recorded grouping uses companion group observations; inferred grouping uses combat participation and may miss joins or leaves between fights. Each encounter remains an individual fight.'))].filter(node=>node!==null));
 }
 function scopeExplorer(sessionId, encounterId) {
   const h = state.hierarchy;
@@ -254,7 +254,7 @@ function scopeExplorer(sessionId, encounterId) {
     const matches = rows.filter(row => (!current || encounterFilter==='all' || (encounterFilter==='damage'?row.rawMilli>0:encounterFilter==='boss'?encounterKind(row)==='boss':encounterFilter==='combat'?encounterKind(row)!=='boss':encounterScope(row)===encounterFilter)) && (current ? row.bossName+' '+encounterLabel(row) : row.name+' '+row.zones.join(' ')).toLowerCase().includes(query.toLowerCase()));
     list.replaceChildren(...matches.map(row => current ?
       el('a',{href:`#/encounter/${row.encounterId}?revision=${row.revision}`,class:'scope-row'+(row.encounterId===encounterId?' selected':''),'aria-current':row.encounterId===encounterId?'page':undefined}, el('strong',{title:row.bossName},encounterTitle(row,rows.indexOf(row))),el('small',{},`${date(row.startAt)} · ${duration(row.durationMs)}`),el('span',{class:'scope-row-metrics'},`${encounterScope(row)} · ${row.rawMilli?compact(row.rawMilli/1000)+' damage':'No recorded damage'}`)) :
-      el('a',{href:'#/session/'+row.id,class:'scope-row'},el('small',{class:'scope-kind'},row.kind==='instance'?'INSTANCE VISIT':row.kind.toUpperCase()+' SESSION'),el('strong',{},row.name),el('small',{},date(row.report.encounter.startAt)),el('span',{class:'scope-row-metrics'},`${row.encounters.length} encounters · ${row.report.actors.length} characters`),el('small',{},row.zones.join(' · ')))));
+      el('a',{href:'#/session/'+row.id,class:'scope-row'},el('small',{class:'scope-kind'},row.kind.toUpperCase()+' SESSION'),el('strong',{},row.name),el('small',{},date(row.report.encounter.startAt)),el('span',{class:'scope-row-metrics'},`${row.encounters.length} encounters · ${row.report.actors.length} characters`),el('small',{},row.zones.join(' · ')))));
     if (!matches.length) list.append(el('p',{class:'muted'},'No matching '+(current?'encounters':'sessions')+'.'));
   }
   draw();
